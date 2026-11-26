@@ -871,10 +871,15 @@ sys.exit(cli.main(sys.argv[1:]))
         self.crashed(p)
         rid = self.run_id()
         self.wait_for(lambda: (db.run_dir(self.repo, rid) / 'attempt-a-1.exit.json').exists(), what='builder exit')
-        self.expire()  # the dead runner's lease is long gone
-        self.assertTrue(self.task_of(run.Runner(self.conn, self.repo, run_id=rid), 'a').lease_expired(db.now()))
+        probe = run.Runner(self.conn, self.repo, run_id=rid)
+        t = self.task_of(probe, 'a')
+        # Expire only the lease. The wrapper may still hold its lock after writing the exit receipt.
+        with db.write_txn(self.conn):
+            self.conn.execute('UPDATE tasks SET lease_expires_at=? WHERE id=?', (db.now() - 1, t.id))
+        self.assertTrue(self.task_of(probe, 'a').lease_expired(db.now()))
         r, s = self.resume(rid)
         self.assertEqual((s['status'], s['paused'], self.canonical('src/a.py'), len(self.marks_for('a'))), ('done', [], SIX, 1))
+        self.assertEqual([a['attempt'] for a in self.attempts(r, 'a')], [1])
         self.assertEqual(self.events(r, 'a', 'lease_rearmed')[0]['epoch'], 1)
         # the crash at 'spawn' precedes the dispatched event; resume re-arms first, then reaps and submits
         self.assertEqual(self.kinds(r, 'a'), ['lease_rearmed', 'builder_exited', 'submitted', 'verify', 'published'])
