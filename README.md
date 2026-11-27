@@ -48,13 +48,24 @@ Add `--json` to any command for a single JSON object per invocation (`{"ok": tru
 
 ## Quickstart
 
-Run these commands inside a target Git repository once `wcp` is on your `PATH`:
+Run these commands inside a target Git repository once `wcp` is on your `PATH`. To try it without touching a real project, first make a throwaway repository with one source file and one test:
 
 ```sh
-# 1. Register the repository and its required verification check (once per repo)
-wcp init --check "python3 -m unittest discover -s tests"
+mkdir wcp-demo && cd wcp-demo && git init
+mkdir -p src/engine tests
+printf 'TICK_MS = 100\n' > src/engine/timing.py
+printf 'import sys, unittest\nsys.path.insert(0, "src")\nfrom engine import timing\n\nclass T(unittest.TestCase):\n    def test_tick(self):\n        self.assertGreater(timing.TICK_MS, 0)\n' > tests/test_engine.py
+git add -A && git commit -m "demo"
+```
 
-# 2. Coordinator creates and readies a task with a declared write scope
+Then:
+
+```sh
+# 1. Register the repository and its required verification check (once per repo).
+#    -B stops Python writing __pycache__ files; see "If verify reports candidate_mutated" below.
+wcp init --check "python3 -B -m unittest discover -s tests"
+
+# 2. Coordinator creates and readies a task with a declared write scope (create prints the task id)
 wcp task create --goal "update engine timing" --write "src/engine/**" --resource port:5199
 wcp task ready <task-id>
 
@@ -64,6 +75,7 @@ wcp task claim <task-id> --owner claude:session-a1b2
 # wcp task claim <task-id> --owner claude:session-a1b2 --wait -1
 
 # ... builder edits files ONLY inside the printed worktree path ...
+# (in the demo: printf 'TICK_MS = 50\n' > <worktree>/src/engine/timing.py)
 
 # 4. Builder renews its lease as needed and submits a hash-bound bundle
 wcp task heartbeat <task-id> --owner claude:session-a1b2 --epoch 1
@@ -75,6 +87,8 @@ wcp task verify <task-id>
 # 6. Non-destructive cleanup once accepted (refuses if any file is unaccounted for)
 wcp task cleanup <task-id>
 ```
+
+**If verify reports `candidate_mutated`:** a check created, changed or deleted a file that Git does not ignore. `wcp` treats that as the check altering the candidate it was meant to test, and refuses to publish. Canonical is untouched and the task goes back to `running`. The usual cause is a cache a test run leaves behind, such as Python's `__pycache__/` folders. Either list those caches in the repository's `.gitignore` (and commit it), or stop the check writing them (for Python, `python3 -B`, re-registered with `wcp init --check ...`). Then submit again (step 4) and re-run `wcp task verify <task-id>`.
 
 Additional everyday commands:
 
@@ -260,7 +274,7 @@ Run the full standard-library test suite from the repository root (every test cr
 python3 -m unittest discover -s tests -v
 ```
 
-Measured locally on Python 3.9.6: **232 tests passed in 141.99s** (including ten black-box protocol acceptance tests in `tests/test_acceptance.py` driven end-to-end through `python3 -m wcp`).
+Measured locally on Python 3.9.6: **236 tests passed in 137.28s** (including ten black-box protocol acceptance tests in `tests/test_acceptance.py` driven end-to-end through `python3 -m wcp`).
 
 To run a single module:
 
@@ -271,7 +285,7 @@ python3 -m unittest tests.test_scope -v
 ## Status & How This Was Built
 
 - **Current status:** `v0.3.1` implementing Workspace Coordination Protocol v0.1. Ready for local multi-agent Git workflows on macOS and Linux. `wcp` is a local developer CLI and does not handle logins, encryption, backups, or passwords.
-- **How this was built:** Andre directs design, specifications, and verification with AI coding assistants. Behavior is checked through 232 automated unit and black-box acceptance tests — covering concurrent claim races, stale-epoch fencing, drift detection, crash recovery, partial-publish journaling, sensitive-path exclusion, hook enforcement, and `wcp run` orchestration — which you can verify directly on your own machine with `python3 -m unittest discover -s tests -v`.
+- **How this was built:** Andre directs design, specifications, and verification with AI coding assistants. Behavior is checked through 236 automated unit and black-box acceptance tests — covering concurrent claim races, stale-epoch fencing, drift detection, crash recovery, partial-publish journaling, sensitive-path exclusion, hook enforcement, and `wcp run` orchestration — which you can verify directly on your own machine with `python3 -m unittest discover -s tests -v`.
 
 Bug reports and documentation feedback are welcome — see [CONTRIBUTING.md](CONTRIBUTING.md). For security issues, see [SECURITY.md](SECURITY.md).
 
