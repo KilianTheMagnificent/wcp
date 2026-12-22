@@ -255,8 +255,10 @@ def run_check(check, cwd):
     rel_cwd = _check_cwd(check.get('cwd'))
     workdir = Path(cwd) if rel_cwd == '.' else Path(cwd) / rel_cwd
     timeout = check.get('timeout_s') or 900
+    # Python's bytecode cache would count as the check changing the candidate. An exported value wins.
+    env = {'PYTHONDONTWRITEBYTECODE': '1', **os.environ}
     t0 = time.monotonic()
-    with subprocess.Popen(argv or cmd, shell=not argv, cwd=str(workdir), stdin=subprocess.DEVNULL,
+    with subprocess.Popen(argv or cmd, shell=not argv, cwd=str(workdir), env=env, stdin=subprocess.DEVNULL,
                           stdout=subprocess.PIPE, stderr=subprocess.STDOUT, start_new_session=True) as p:
         try:
             out, _ = p.communicate(timeout=timeout)

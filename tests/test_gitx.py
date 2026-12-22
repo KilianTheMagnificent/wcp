@@ -292,6 +292,20 @@ class ChecksTests(GitxBase):
         r = gitx.run_check({'cmd': 'python3 -c "print(\'y\' * 6000)"'}, repo)
         self.assertEqual(len(r['output_tail']), 4000)
 
+    def test_run_check_leaves_no_python_bytecode_cache(self):
+        repo = self.repo()
+        write(repo, 'src/lib.py', 'X = 1\n')
+        # Apple's python3 caches outside the project; clearing the prefix gives every Python the common default.
+        check = {'argv': [sys.executable, '-c', 'import sys; sys.pycache_prefix = None; '
+                                                'sys.path.insert(0, "src"); import lib']}
+        with mock.patch.dict(os.environ):
+            os.environ.pop('PYTHONDONTWRITEBYTECODE', None)
+            self.assertEqual(gitx.run_check(check, repo)['exit_code'], 0)
+            self.assertFalse((repo / 'src' / '__pycache__').exists())
+            os.environ['PYTHONDONTWRITEBYTECODE'] = ''  # an explicit choice is kept
+            self.assertEqual(gitx.run_check(check, repo)['exit_code'], 0)
+            self.assertTrue((repo / 'src' / '__pycache__').exists())
+
     def test_run_check_validates_cwd_and_kills_process_group_on_timeout(self):
         repo = self.repo()
         for valid_cwd in (None, '', '.'):

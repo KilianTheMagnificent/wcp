@@ -62,8 +62,7 @@ Then:
 
 ```sh
 # 1. Register the repository and its required verification check (once per repo).
-#    -B stops Python writing __pycache__ files; see "If verify reports candidate_mutated" below.
-wcp init --check "python3 -B -m unittest discover -s tests"
+wcp init --check "python3 -m unittest discover -s tests"
 
 # 2. Coordinator creates and readies a task with a declared write scope (create prints the task id)
 wcp task create --goal "update engine timing" --write "src/engine/**" --resource port:5199
@@ -88,7 +87,7 @@ wcp task verify <task-id>
 wcp task cleanup <task-id>
 ```
 
-**If verify reports `candidate_mutated`:** a check created, changed or deleted a file that Git does not ignore. `wcp` treats that as the check altering the candidate it was meant to test, and refuses to publish. Canonical is untouched and the task goes back to `running`. The usual cause is a cache a test run leaves behind, such as Python's `__pycache__/` folders. Either list those caches in the repository's `.gitignore` (and commit it), or stop the check writing them (for Python, `python3 -B`, re-registered with `wcp init --check ...`). Then submit again (step 4) and re-run `wcp task verify <task-id>`.
+**If verify reports `candidate_mutated`:** a check created, changed or deleted a file that Git does not ignore. `wcp` treats that as the check altering the candidate it was meant to test, and refuses to publish. Canonical is untouched and the task goes back to `running`. The usual cause is a file a test run leaves behind, such as coverage's `.coverage`. Either list it in the repository's `.gitignore` (and commit it), or stop the check writing it (re-register the check with `wcp init --check ...`). `wcp` runs checks with `PYTHONDONTWRITEBYTECODE=1`, so Python's `__pycache__/` folders do not normally cause this. They still do when a check ignores or drops that setting (`python3 -E` or `-I`, `python3 -m compileall`, `env -i`); a `.gitignore` entry covers those. The same entry is needed if you run Python tests by hand in the task's worktree before submitting; otherwise `wcp task submit` can refuse the cache files as `out_of_scope`. To keep Python's own default, export `PYTHONDONTWRITEBYTECODE` as an empty value. Then submit again (step 4) and re-run `wcp task verify <task-id>`.
 
 Additional everyday commands:
 
@@ -274,7 +273,7 @@ Run the full standard-library test suite from the repository root (every test cr
 python3 -m unittest discover -s tests -v
 ```
 
-Measured locally on Python 3.9.6: **236 tests passed in 137.28s** (including ten black-box protocol acceptance tests in `tests/test_acceptance.py` driven end-to-end through `python3 -m wcp`).
+Measured locally on Python 3.9.6: **237 tests passed** (including ten black-box protocol acceptance tests in `tests/test_acceptance.py` driven end-to-end through `python3 -m wcp`). Expect two to five minutes, depending on how busy the machine is.
 
 To run a single module:
 
@@ -285,7 +284,7 @@ python3 -m unittest tests.test_scope -v
 ## Status & How This Was Built
 
 - **Current status:** `v0.3.1` implementing Workspace Coordination Protocol v0.1. Ready for local multi-agent Git workflows on macOS and Linux. `wcp` is a local developer CLI and does not handle logins, encryption, backups, or passwords.
-- **How this was built:** Andre directs design, specifications, and verification with AI coding assistants. Behavior is checked through 236 automated unit and black-box acceptance tests — covering concurrent claim races, stale-epoch fencing, drift detection, crash recovery, partial-publish journaling, sensitive-path exclusion, hook enforcement, and `wcp run` orchestration — which you can verify directly on your own machine with `python3 -m unittest discover -s tests -v`.
+- **How this was built:** Andre directs design, specifications, and verification with AI coding assistants. Behavior is checked through 237 automated unit and black-box acceptance tests — covering concurrent claim races, stale-epoch fencing, drift detection, crash recovery, partial-publish journaling, sensitive-path exclusion, hook enforcement, and `wcp run` orchestration — which you can verify directly on your own machine with `python3 -m unittest discover -s tests -v`.
 
 Bug reports and documentation feedback are welcome — see [CONTRIBUTING.md](CONTRIBUTING.md). For security issues, see [SECURITY.md](SECURITY.md).
 
